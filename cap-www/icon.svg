@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#1c2236"/>
+      <stop offset="100%" stop-color="#05060a"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f9e29c"/>
+      <stop offset="50%" stop-color="#dfb76c"/>
+      <stop offset="100%" stop-color="#9e742b"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="88" fill="none" stroke="url(#gold)" stroke-width="8" opacity="0.75"/>
+  <!-- Crown Cross -->
+  <path d="M242 76h28v32h32v28h-32v36h-28v-36h-32v-28h32z" fill="url(#gold)"/>
+  <!-- Chess King Body -->
+  <path d="M176 184c26-18 52-26 80-26s54 8 80 26l-24 142h-112l-24-142z" fill="url(#gold)"/>
+  <!-- Collar & Base Pedestal -->
+  <rect x="164" y="336" width="184" height="24" rx="12" fill="url(#gold)"/>
+  <path d="M140 374h232l20 44H120l20-44z" fill="url(#gold)"/>
+  <rect x="112" y="426" width="288" height="26" rx="10" fill="url(#gold)"/>
+</svg>

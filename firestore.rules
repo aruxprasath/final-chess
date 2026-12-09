@@ -1,0 +1,371 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.admin == true &&
+        (
+          request.auth.token.email == 'meeracse1@gmail.com' ||
+          request.auth.token.role == 'admin' ||
+          !('email' in request.auth.token)
+        );
+    }
+
+    function isValidUsernameFormat(name, lower) {
+      return name is string
+        && lower is string
+        && name.size() >= 3
+        && name.size() <= 16
+        && name.matches('^[A-Za-z0-9_]{3,16}$')
+        && lower == name.lower()
+        && !(lower in ['admin', 'moderator', 'system', 'meerash', 'ftech', 'official', 'support', 'guest', 'null', 'undefined', 'system_bot', 'bot', 'root', 'owner']);
+    }
+
+    function hasThreeWayUsernameSync(uid, name, lower) {
+      let userAfter = getAfter(/databases/$(database)/documents/users/$(uid)).data;
+      let pubAfter = getAfter(/databases/$(database)/documents/public_profiles/$(uid)).data;
+      let unameAfter = getAfter(/databases/$(database)/documents/usernames/$(lower)).data;
+      return isValidUsernameFormat(name, lower)
+        && userAfter.username == name
+        && userAfter.username_lowercase == lower
+        && pubAfter.username == name
+        && pubAfter.username_lowercase == lower
+        && unameAfter.uid == uid
+        && unameAfter.username == name
+        && unameAfter.username_lowercase == lower;
+    }
+
+    function isUsernameCooldownSatisfied() {
+      return !('lastUsernameChangeAt' in resource.data)
+        || resource.data.lastUsernameChangeAt == null
+        || request.time >= resource.data.lastUsernameChangeAt + duration.value(7, 'd');
+    }
+
+    // 1A. PRIVATE USER ACCOUNT DATA (Owner or Admin Read Only; Server-Authoritative Economy)
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+
+      // Strict allowed-field whitelist on initial profile creation
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'username', 'username_lowercase', 'displayName',
+          'avatar', 'customAvatar', 'title', 'country', 'bio',
+          'equipped', 'playerId', 'isGuest', 'authProviders',
+          'accountStatus', 'coins', 'xp', 'rp', 'level', 'wins', 'losses', 'draws',
+          'rankTier', 'rankDivision', 'createdAt', 'updatedAt', 'lastUsernameChangeAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.coins == 500
+        && request.resource.data.xp == 0
+        && request.resource.data.rp == 0
+        && request.resource.data.level == 1
+        && request.resource.data.wins == 0
+        && request.resource.data.losses == 0
+        && request.resource.data.draws == 0
+        && (!('playerId' in request.resource.data) || (request.resource.data.playerId is string && request.resource.data.playerId.matches('^(FUTX|FTECH#)[0-9A-Z]{4,8}$')))
+        && (!('bio' in request.resource.data) || (request.resource.data.bio is string && request.resource.data.bio.size() <= 160))
+        && (!('username' in request.resource.data) || (
+          'username_lowercase' in request.resource.data
+          && hasThreeWayUsernameSync(userId, request.resource.data.username, request.resource.data.username_lowercase)
+          && request.resource.data.lastUsernameChangeAt == request.time
+        ));
+
+      // Owner can ONLY update non-economy cosmetic/profile fields; economy & stats are server-authoritative
+      allow update: if isAdmin() || (
+        isOwner(userId)
+        && (!('accountStatus' in resource.data) || resource.data.accountStatus != 'merged_and_disabled')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'username', 'username_lowercase', 'displayName', 'avatar', 'customAvatar',
+          'title', 'country', 'bio', 'equipped', 'updatedAt', 'lastActive',
+          'lastUsernameChangeAt', 'isGuest', 'authProviders'
+        ])
+        && (!('bio' in request.resource.data) || (request.resource.data.bio is string && request.resource.data.bio.size() <= 160))
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['username', 'username_lowercase', 'lastUsernameChangeAt'])
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasAll(['username', 'username_lowercase', 'lastUsernameChangeAt'])
+            && isUsernameCooldownSatisfied()
+            && request.resource.data.lastUsernameChangeAt == request.time
+            && hasThreeWayUsernameSync(userId, request.resource.data.username, request.resource.data.username_lowercase)
+          )
+        )
+      );
+
+      allow delete: if isAdmin();
+
+      // Server-Authoritative Entitlements Subcollection (Read-Only for Owner)
+      match /entitlements/{itemId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if isAdmin();
+      }
+    }
+
+    // 1B. PUBLIC PROFILES (Safe for Leaderboards, Friend Search & Opponent Cards)
+    match /public_profiles/{userId} {
+      allow read: if isSignedIn();
+
+      allow create: if isAdmin() || (
+        isOwner(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'username', 'username_lowercase', 'displayName', 'avatar',
+          'customAvatar', 'title', 'country', 'bio', 'equipped', 'playerId',
+          'rp', 'xp', 'level', 'wins', 'losses', 'draws', 'rankTier', 'rankDivision', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.rp == 0
+        && request.resource.data.xp == 0
+        && request.resource.data.level == 1
+        && request.resource.data.wins == 0
+        && request.resource.data.losses == 0
+        && request.resource.data.draws == 0
+        && (!('playerId' in request.resource.data) || (request.resource.data.playerId is string && request.resource.data.playerId.matches('^(FUTX|FTECH#)[0-9A-Z]{4,8}$')))
+        && (!('bio' in request.resource.data) || (request.resource.data.bio is string && request.resource.data.bio.size() <= 160))
+        && (!('username' in request.resource.data) || (
+          'username_lowercase' in request.resource.data
+          && hasThreeWayUsernameSync(userId, request.resource.data.username, request.resource.data.username_lowercase)
+        ))
+      );
+
+      allow update: if isAdmin() || (
+        isOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'username', 'username_lowercase', 'displayName', 'avatar', 'customAvatar',
+          'title', 'country', 'bio', 'equipped', 'updatedAt'
+        ])
+        && (!('bio' in request.resource.data) || (request.resource.data.bio is string && request.resource.data.bio.size() <= 160))
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['username', 'username_lowercase'])
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasAll(['username', 'username_lowercase'])
+            && hasThreeWayUsernameSync(userId, request.resource.data.username, request.resource.data.username_lowercase)
+          )
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // 1C. CASE-INSENSITIVE UNIQUE USERNAME REGISTRY (Single-Doc Get Only; No Bulk Listing)
+    match /usernames/{usernameLower} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'username', 'username_lowercase', 'claimedAt', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.username_lowercase == usernameLower
+        && hasThreeWayUsernameSync(request.auth.uid, request.resource.data.username, usernameLower);
+      allow update: if isSignedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.username_lowercase == usernameLower
+        && hasThreeWayUsernameSync(request.auth.uid, request.resource.data.username, usernameLower);
+      allow delete: if (isSignedIn() && resource.data.uid == request.auth.uid) || isAdmin();
+    }
+
+    // 1D. ACCOUNT MIGRATION AUDIT LEDGER (Server / Admin Only)
+    match /account_migrations/{migrationId} {
+      allow read, write: if isAdmin();
+    }
+
+    // 2. MULTIPLAYER ROOMS (Participant-Only Read; Server-Authoritative Gameplay State)
+    match /rooms/{roomCode} {
+      allow get: if isSignedIn() && (
+        resource.data.hostId == request.auth.uid ||
+        resource.data.guestId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if false;
+
+      // Room creation and competitive state transitions are server-authoritative;
+      // participants may only update their own heartbeat / drawOffer / rematchRequest fields.
+      allow create: if isAdmin();
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && (resource.data.hostId == request.auth.uid || resource.data.guestId == request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'hostHeartbeat', 'guestHeartbeat', 'drawOfferBy', 'rematchRequestedBy', 'updatedAt'
+        ])
+        && (resource.data.hostId == request.auth.uid || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['hostHeartbeat']))
+        && (resource.data.guestId == request.auth.uid || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['guestHeartbeat']))
+        && (!('drawOfferBy' in request.resource.data) || request.resource.data.drawOfferBy == null || request.resource.data.drawOfferBy == request.auth.uid)
+        && (!('rematchRequestedBy' in request.resource.data) || request.resource.data.rematchRequestedBy == null || request.resource.data.rematchRequestedBy == request.auth.uid)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 2B. SERVER-AUTHORITATIVE MATCH REWARD LEDGER (Participant-Only Get; No List)
+    match /matchRewardLedger/{matchId} {
+      allow get: if isSignedIn() && (
+        resource.data.hostId == request.auth.uid ||
+        resource.data.guestId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+
+    // 3. MATCHMAKING QUEUE (Self-Only Queue Entry; Server-Paired; No Client Enumeration)
+    match /matchmaking/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if false;
+      allow create, update: if isAdmin() || (
+        isOwner(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'username', 'mode', 'timeControl', 'status', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.status in ['searching', 'cancelled']
+      );
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // 4. FRIEND REQUESTS (Deterministic ID: fromUid_toUid)
+    match /friend_requests/{requestId} {
+      allow read: if isSignedIn() && (
+        resource.data.fromUid == request.auth.uid ||
+        resource.data.toUid == request.auth.uid
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'fromName', 'status', 'createdAt', 'updatedAt'])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && requestId == request.resource.data.fromUid + '_' + request.resource.data.toUid
+        && request.resource.data.status == 'pending';
+      allow update: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid)
+        && request.resource.data.fromUid == resource.data.fromUid
+        && request.resource.data.toUid == resource.data.toUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          (request.auth.uid == resource.data.toUid && request.resource.data.status in ['accepted', 'declined']) ||
+          (request.auth.uid == resource.data.fromUid && request.resource.data.status == 'cancelled')
+        );
+      allow delete: if isSignedIn() && (
+        resource.data.fromUid == request.auth.uid ||
+        resource.data.toUid == request.auth.uid
+      );
+    }
+
+    // 5. FRIENDSHIPS (Requires Verified Accepted Friend Request)
+    match /friends/{userId}/list/{friendId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isSignedIn()
+        && (request.auth.uid == userId || request.auth.uid == friendId)
+        && request.resource.data.keys().hasOnly(['uid', 'friendUid', 'since', 'updatedAt'])
+        && (
+          (exists(/databases/$(database)/documents/friend_requests/$(userId + '_' + friendId))
+            && get(/databases/$(database)/documents/friend_requests/$(userId + '_' + friendId)).data.status == 'accepted')
+          ||
+          (exists(/databases/$(database)/documents/friend_requests/$(friendId + '_' + userId))
+            && get(/databases/$(database)/documents/friend_requests/$(friendId + '_' + userId)).data.status == 'accepted')
+        );
+      allow delete: if isOwner(userId) || isOwner(friendId);
+    }
+
+    // 6. NOTIFICATIONS (Recipient Read/Manage; Validated Sender Create)
+    match /notifications/{userId}/items/{notifId} {
+      allow read, update, delete: if isOwner(userId);
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['fromUid', 'fromName', 'type', 'roomCode', 'message', 'read', 'createdAt'])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.type in ['friend_request', 'friend_accept', 'party_invite', 'match_invite', 'system']
+        && (!('message' in request.resource.data) || (request.resource.data.message is string && request.resource.data.message.size() <= 240));
+    }
+
+    // 7. PARTY LOBBIES (Strict Schema & Member Management)
+    match /party/{partyId} {
+      allow read: if isSignedIn() && (
+        resource.data.hostUid == request.auth.uid ||
+        resource.data.guestUid == request.auth.uid
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['hostUid', 'hostName', 'guestUid', 'guestName', 'status', 'roomCode', 'createdAt', 'updatedAt'])
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.guestUid == null
+        && request.resource.data.status == 'open';
+      allow update: if isSignedIn() && (
+        (
+          resource.data.hostUid == request.auth.uid
+          && request.resource.data.hostUid == resource.data.hostUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['guestUid', 'guestName', 'status', 'roomCode', 'updatedAt'])
+        )
+        ||
+        (
+          resource.data.status == 'open'
+          && resource.data.guestUid == null
+          && request.resource.data.hostUid == resource.data.hostUid
+          && request.resource.data.guestUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['guestUid', 'guestName', 'status', 'updatedAt'])
+        )
+        ||
+        (
+          resource.data.guestUid == request.auth.uid
+          && request.resource.data.hostUid == resource.data.hostUid
+          && request.resource.data.guestUid == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['guestUid', 'guestName', 'status', 'updatedAt'])
+        )
+      );
+      allow delete: if isSignedIn() && resource.data.hostUid == request.auth.uid;
+    }
+
+    // 8. DIRECT CHATS (Strict 2-Participant Verification)
+    match /chats/{chatId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['participants', 'createdAt', 'updatedAt', 'lastMessage'])
+        && request.resource.data.participants is list
+        && request.resource.data.participants.size() == 2
+        && request.auth.uid in request.resource.data.participants;
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.participants
+        && request.resource.data.participants == resource.data.participants
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt', 'lastMessage']);
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        allow create: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500;
+        allow update, delete: if false;
+      }
+    }
+
+    // 9. TOURNAMENTS & SYSTEM CONFIG (Public Read, Admin Write Only)
+    match /tournaments/{tournamentId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /system/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // 10. SECURITY LOGS (Validated Telemetry Create, Admin Read Only)
+    match /security_logs/{logId} {
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'event', 'severity', 'details', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.event is string
+        && request.resource.data.event.size() <= 80
+        && (!('details' in request.resource.data) || (request.resource.data.details is string && request.resource.data.details.size() <= 1024));
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}

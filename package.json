@@ -1,0 +1,97 @@
+{
+  "name": "futecx-chess-v3",
+  "private": true,
+  "version": "1.0.0",
+  "description": "MEERASH CHESS — Royal 3D Chess Sanctuary",
+  "author": "MEERASH",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node -c server.js && node -c wizardChessEngine.js && node -c visualMaxChessEngine.js && node -c chess_3d.js && node -c ftech_v3_ui.js && node -c ftech_v2_system.js && node -c chess_engine.js && node -c ftech_social.js && node -c multiplayer.js && node -c firebase_services.js",
+    "lint": "node -c server.js && node -c wizardChessEngine.js && node -c visualMaxChessEngine.js && node -c chess_3d.js && node -c ftech_v3_ui.js && node -c ftech_v2_system.js && node -c chess_engine.js",
+    "electron:win": "electron-builder --win nsis --x64",
+    "electron:linux": "electron-builder --linux AppImage --x64"
+  },
+  "build": {
+    "appId": "com.meerash.chess",
+    "productName": "MEERASH CHESS",
+    "compression": "normal",
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "electron/**/*",
+      "server.js",
+      "index.html",
+      "manifest.json",
+      "sw.js",
+      "style.css",
+      "*.js",
+      "*.png",
+      "*.svg",
+      "vendor/**/*",
+      "public/**/*",
+      "src/assets/**/*",
+      "!public/assets/aistudio/**/*",
+      "!**/*.map",
+      "!node_modules/@capacitor/**/*",
+      "!node_modules/{vite,@vitejs,@tailwindcss,tailwindcss,@esbuild,lightningcss*,rollup,@rollup,@babel,jiti,native-run,tar,node-gyp}/**/*",
+      "!android/**/*",
+      "!ios/**/*",
+      "!cap-www/**/*",
+      "!dist-electron/**/*",
+      "!tests/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "pwa-512x512.png",
+      "signAndEditExecutable": false
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Game",
+      "icon": "pwa-512x512.png"
+    }
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.0",
+    "@capacitor/cli": "^8.6.0",
+    "@capacitor/core": "^8.6.0",
+    "@tailwindcss/vite": "^4.0.9",
+    "@vitejs/plugin-react": "^4.3.4",
+    "canvas-confetti": "^1.9.4",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "swiper": "^14.4.0",
+    "tailwindcss": "^4.0.9",
+    "three": "^0.173.0",
+    "vite": "^6.2.0"
+  },
+  "devDependencies": {
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/node": "^22.13.4",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@types/three": "^0.173.0",
+    "electron": "^45.3.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.7.3"
+  }
+}

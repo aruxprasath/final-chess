@@ -1,0 +1,8 @@
+{
+  "appId": "com.meerash.chess",
+  "appName": "MEERASH CHESS",
+  "webDir": "cap-www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "MEERASH CHESS — Royal 3D Chess Sanctuary",
+  "short_name": "MEERASH Chess",
+  "description": "Royal Obsidian & 24K Gold 3D Chess Arena with Ranked League, Real-Time Multiplayer, and AI Grandmaster Engine.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07070b",
+  "theme_color": "#d4af37",
+  "categories": ["games", "strategy"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

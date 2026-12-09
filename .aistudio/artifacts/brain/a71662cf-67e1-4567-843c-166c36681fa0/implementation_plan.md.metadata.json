@@ -1,0 +1,6 @@
+{
+  "summary":  "Implementation plan for upgrading FUTECX Chess typography to Plus Jakarta Sans + Inter + JetBrains Mono, removing Lobby mode card descriptions while preserving all Lobby entrance border effects, and redesigning inner Arena Picker modals, sub-modals, and in-match Opponent/Player HUD bars in a Monochrome Pure Black and Crisp White tournament aesthetic.",
+  "updatedAt":  "2026-12-08T11:00:14.252322231Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}
